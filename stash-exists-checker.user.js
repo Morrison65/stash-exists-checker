@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Stash Exists Checker - Reptyle
 // @namespace    local.stash-exists-checker
-// @version      4.6.0
+// @version      4.6.1
 // @description  Shows what is already in local Stash (localhost:9999): a badge on video pages and cards, the Stash performer match with an add-URL button and Stash link on model pages, and in-Stash marks on models and videos. Built in: Reptyle, the Gamma members sites Adult Time and DFXtra, the Aylo network (Brazzers, BangBros, Reality Kings, ...), the Holed / Exotic4K / Passion HD / POVD members areas, Primal Fetish Network, Eporner and Bluesky (performers only); any other site can be set up from the Tampermonkey menu by picking the performer name and video titles on its pages.
 // @match        *://*/*
 // @updateURL    https://raw.githubusercontent.com/Morrison65/stash-exists-checker/master/stash-exists-checker.user.js
@@ -21,7 +21,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '4.6.0';
+  const VERSION = '4.6.1';
   // One adapter per site or network: everything page-specific lives here, the core below is generic. Sites set up with the
   // picker are stored as JSON profiles and turned into the same adapter shape by profileSite (see "Site profiles" below).
   // hosts: page hosts the adapter runs on. detail/listing: model page paths.
@@ -561,7 +561,9 @@
       function (e) { if (!listFailing[name]) { listFailing[name] = true; log('warn', 'stash list failed', e && e.message, { list: name }); } }];
   }
   var PANEL_ID = 'stash-model-link-panel';
-  var HEADING_BADGE_ID = 'stash-model-link-heading-badge';
+  // The model heading the script coloured. Marks on the site's own elements are attributes and styles only, never text:
+  // the page (and anything reading it) keeps the site's own name and title text.
+  var HEADING_MARK = 'data-sml-heading';
   var VIDEO_BADGE_CLASS = 'stash-model-link-video-badge';
   var MODEL_BADGE_CLASS = 'stash-model-link-model-badge';
   var MODEL_ADD_CLASS = 'stash-model-link-model-add';
@@ -581,7 +583,6 @@
     get: function (name) { try { return GM_getValue(CACHE_PREFIX + name, null); } catch (e) { return null; } },
     set: function (name, entry) { try { GM_setValue(CACHE_PREFIX + name, entry); } catch (e) {} }
   };
-  var MODEL_LINK_CHECK = 'data-sml-model-check';
   // One bulk Stash list (all performers, or the scenes under one URL part) kept in store under name. A stored list is used
   // at once; one older than 10 minutes is fetched again while the stored copy keeps serving, one older than a day is ignored.
   // After a failed fetch the next try waits a minute. use(items) gets the stored list and every newer one.
@@ -630,7 +631,7 @@
   function q(sel) { if (!sel) return null; var all = document.querySelectorAll(sel); for (var i = 0; i < all.length; i++) if (all[i].getClientRects().length) return all[i]; return all[0] || null; }
   function getPageUrl() { return location.origin + location.pathname; }
   function headingEl() { return q(site.headingSel) || q(site.headingFallbackSel); }
-  function headingText(h) { var c = h.cloneNode(true); var b = c.querySelector('#' + HEADING_BADGE_ID); if (b) b.remove(); return (c.textContent || '').trim(); }
+  function headingText(h) { return (h.textContent || '').trim(); }
   function getModelName() {
     var fromUrl = site.nameFromUrl ? site.nameFromUrl(location.pathname) : '';
     if (fromUrl) return fromUrl;
@@ -682,9 +683,9 @@
       return gql('mutation($input:PerformerUpdateInput!){ performerUpdate(input:$input){ id urls } }', { input: { id: p.id, urls: next } }).then(function () { return done(next); });
     });
   }
-  function resetHeading() { var b = document.getElementById(HEADING_BADGE_ID); if (!b) return; var h = b.parentElement; b.remove(); if (!h) return; if (headingOrigColor) h.style.color = headingOrigColor; else h.style.color = ''; h.style.fontWeight = ''; }
+  function resetHeading() { var h = document.querySelector('[' + HEADING_MARK + ']'); if (!h) return; h.removeAttribute(HEADING_MARK); if (headingOrigColor) h.style.color = headingOrigColor; else h.style.color = ''; h.style.fontWeight = ''; }
   // Only a heading that shows this model's name is coloured, so a generic page heading stays untouched.
-  function highlightHeading(name) { var h = headingEl(); if (!h || normName(headingText(h)) !== normName(name)) return; if (!headingOrigColor && !h.style.color) headingOrigColor = getComputedStyle(h).color; h.style.color = '#22c55e'; h.style.fontWeight = '700'; if (!document.getElementById(HEADING_BADGE_ID)) { var b = document.createElement('span'); b.id = HEADING_BADGE_ID; b.textContent = ' \u2611'; b.style.cssText = 'color:#22c55e;font-weight:800;margin-left:6px;'; h.appendChild(b); } }
+  function highlightHeading(name) { var h = headingEl(); if (!h || normName(headingText(h)) !== normName(name)) return; if (!headingOrigColor && !h.style.color) headingOrigColor = getComputedStyle(h).color; var prev = document.querySelector('[' + HEADING_MARK + ']'); if (prev && prev !== h) resetHeading(); h.style.color = '#22c55e'; h.style.fontWeight = '700'; h.setAttribute(HEADING_MARK, '1'); }
   function extractMovieId(href) { var m = String(href || '').match(/\/movies\/(\d+)/); return m ? m[1] : null; }
   function normTitle(s) { return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim(); }
   // Outermost elements matching videoCardSel that link exactly one scene, so nested matches and whole lists are skipped.
@@ -710,8 +711,8 @@
   function ensureSceneMap() { return Promise.all(sceneLists.map(function (get) { return get(); })).then(function () { return sceneMapCache; }); }
   function fetchPerformerTitleMap(pid) { if (performerTitleMapCache && performerTitleMapFor === String(pid)) return Promise.resolve(performerTitleMapCache); var num = parseInt(pid, 10); return gql('query{ findScenes(scene_filter:{performers:{value:[' + num + '], modifier:INCLUDES}}, filter:{per_page:200}){ count scenes{ id title urls } } }').then(function (data) { var map = {}; var scenes = ((data && data.findScenes && data.findScenes.scenes) || []); for (var i = 0; i < scenes.length; i++) { var k = normTitle(scenes[i].title); if (k && !map[k]) map[k] = scenes[i]; } performerTitleMapCache = map; performerTitleMapFor = String(pid); return map; }); }
   function titleLinkForCard(card) { if (site.videoTitleSel) return card.querySelector(site.videoTitleSel); var links = card.querySelectorAll(site.videoLinkSel); for (var li = 0; li < links.length; li++) { if ((links[li].innerText || '').trim()) return links[li]; } return null; }
-  function styleVideoTitle(card, hit) { var link = titleLinkForCard(card); if (!link) return; var t = link.querySelector('span') || link; if (t.getAttribute && t.getAttribute('data-sml-video-green') === '1') return; t.style.color = '#22c55e'; t.style.fontWeight = '700'; t.setAttribute('data-sml-video-green', '1'); try { t.title = (hit.title || '') + ' (Stash id ' + hit.id + ')'; } catch (e) {} var chk = document.createElement('span'); chk.setAttribute('data-sml-video-check', '1'); chk.textContent = '\u2713 '; chk.style.cssText = 'color:#22c55e;font-weight:800;'; try { t.insertBefore(chk, t.firstChild); } catch (e2) {} }
-  function unmarkVideoCard(card) { var b = card.querySelector('.' + VIDEO_BADGE_CLASS); if (b) b.remove(); var marked = card.querySelectorAll('[data-sml-video-green="1"]'); for (var cj = 0; cj < marked.length; cj++) { var m = marked[cj]; var chk = m.querySelector('[data-sml-video-check]'); if (chk) chk.remove(); m.style.color = ''; m.style.fontWeight = ''; m.removeAttribute('data-sml-video-green'); m.removeAttribute('title'); } }
+  function styleVideoTitle(card, hit) { var link = titleLinkForCard(card); if (!link) return; var t = link.querySelector('span') || link; if (t.getAttribute && t.getAttribute('data-sml-video-green') === '1') return; t.style.color = '#22c55e'; t.style.fontWeight = '700'; t.setAttribute('data-sml-video-green', '1'); try { t.title = (hit.title || '') + ' (Stash id ' + hit.id + ')'; } catch (e) {} }
+  function unmarkVideoCard(card) { var b = card.querySelector('.' + VIDEO_BADGE_CLASS); if (b) b.remove(); var marked = card.querySelectorAll('[data-sml-video-green="1"]'); for (var cj = 0; cj < marked.length; cj++) { var m = marked[cj]; m.style.color = ''; m.style.fontWeight = ''; m.removeAttribute('data-sml-video-green'); m.removeAttribute('title'); } }
   // Runs on every page and every re-check: marks cards whose scene is in Stash and drops marks that no longer fit
   // (single-page apps reuse card elements for other scenes). Titles only count when a performer's scenes are given.
   function markVideos(urlMap, titleMap, cards) { cards = cards || videoCards(); for (var i = 0; i < cards.length; i++) { var card = cards[i]; var hit = matchSceneForCard(card, urlMap || {}, titleMap || null); var old = card.querySelector('.' + VIDEO_BADGE_CLASS); if (old && (!hit || old.getAttribute('data-sml-key') !== String(hit.id))) { unmarkVideoCard(card); old = null; } if (!hit) continue; if (!old) { var tag = card.querySelector('.stash-exists-tag'); if (tag) tag.remove(); try { if (getComputedStyle(card).position === 'static') card.style.position = 'relative'; } catch (e) {} var b = document.createElement('a'); b.className = VIDEO_BADGE_CLASS; b.setAttribute('data-sml-key', String(hit.id)); b.textContent = '\u2713 IN STASH'; b.href = STASH_ORIGIN + '/scenes/' + hit.id; b.target = '_blank'; b.rel = 'noopener'; b.title = (hit.title || '') + ' (Stash id ' + hit.id + ')'; b.style.cssText = 'position:absolute;top:6px;left:6px;z-index:5;background:#16a34a;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;text-decoration:none;box-shadow:0 1px 4px rgba(0,0,0,.4);'; b.addEventListener('click', function (ev) { ev.stopPropagation(); }); card.appendChild(b); } try { styleVideoTitle(card, hit); } catch (e2) {} } }
@@ -732,11 +733,11 @@
   // eslint-disable-next-line no-loop-func
   function markModelCards(map) { var links = document.querySelectorAll(site.modelLinkSel); for (var i = 0; i < links.length; i++) { var a = links[i]; var href = a.getAttribute('href') || a.href || ''; var rid = site.modelKey(href); if (!rid) continue; var card = modelCardForLink(a); if (!card || card.querySelector(':scope > .' + MODEL_BADGE_CLASS)) continue; if (card.querySelector(site.videoLinkSel)) continue; var name = modelNameForLink(a, card); var hit = (performerKeyMapCache && performerKeyMapCache[rid]) || (name ? map[normName(name)] : null); if (!hit) continue; try { if (getComputedStyle(card).position === 'static') card.style.position = 'relative'; } catch (e) {} var pageUrl = site.modelUrl(location.origin, rid, href); var hasUrl = (hit.urls || []).some(function (u) { return normUrl(u).toLowerCase() === normUrl(pageUrl).toLowerCase(); }); card.setAttribute('data-sml-model-card', '1'); var b = document.createElement('a'); b.className = MODEL_BADGE_CLASS; b.textContent = '\u2713 PERFORMER IN STASH'; b.href = STASH_ORIGIN + '/performers/' + hit.id; b.target = '_blank'; b.rel = 'noopener'; b.title = hit.name + ' (Stash id ' + hit.id + ')'; b.style.cssText = 'position:absolute;top:6px;left:6px;z-index:5;background:#7c3aed;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;text-decoration:none;box-shadow:0 1px 4px rgba(0,0,0,.4);'; b.addEventListener('click', function (ev) { ev.stopPropagation(); }); card.appendChild(b); var ns = modelNameEl(card); if (ns && !ns.getAttribute('data-sml-name-green')) { ns.style.color = '#22c55e'; ns.style.fontWeight = '700'; ns.setAttribute('data-sml-name-green', '1'); } if (!hasUrl && !card.querySelector(':scope > .' + MODEL_ADD_CLASS)) { (function (h, url, c2) { var add = document.createElement('button'); add.className = MODEL_ADD_CLASS; add.textContent = '+ URL'; add.title = 'Save ' + url + ' on ' + h.name + ' in Stash'; add.style.cssText = 'position:absolute;top:6px;right:6px;z-index:5;background:#b45309;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;border:none;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4);'; add.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); add.disabled = true; add.textContent = '...'; addPerformerUrl(h, url).then(function (nxt) { if (!nxt) { add.disabled = false; add.textContent = '+ URL'; return; } add.remove(); h.urls = nxt; }).catch(function (err) { add.disabled = false; add.textContent = '+ URL'; alert('Stash update failed: ' + err.message); }); }); c2.appendChild(add); })(hit, pageUrl, card); } } }
   function performerForLink(a, href) { var key = site.modelKey(href); if (!key) return null; var hit = performerKeyMapCache && performerKeyMapCache[key]; if (hit) return hit; var n = site.nameFromUrl ? site.nameFromUrl(href) : ''; if (!n) { n = (a.innerText || '').trim(); if (n.length > 80) n = ''; } return n ? (performerMapCache[normName(n)] || null) : null; }
-  function unmarkModelLink(a) { var c = a.querySelector('[' + MODEL_LINK_CHECK + ']'); if (c) c.remove(); a.style.color = ''; a.style.fontWeight = ''; a.title = a.getAttribute('data-sml-prev-title') || ''; a.removeAttribute('data-sml-prev-title'); a.removeAttribute('data-sml-model'); }
-  // Every model link with text, on every page: green with a check when the performer is in Stash (by the model id in a
+  function unmarkModelLink(a) { a.style.color = ''; a.style.fontWeight = ''; a.title = a.getAttribute('data-sml-prev-title') || ''; a.removeAttribute('data-sml-prev-title'); a.removeAttribute('data-sml-model'); }
+  // Every model link with text, on every page: green and bold (text unchanged) when the performer is in Stash (by the model id in a
   // saved URL, else by name). Links inside a model card that already has its badge (markModelCards, listings) are skipped;
   // performer links inside video cards are marked here, never with a card badge.
-  function markModelLinks() { if (!performerMapCache) return; var links = document.querySelectorAll(site.modelLinkSel); for (var i = 0; i < links.length; i++) { var a = links[i]; if (a.closest('#' + PANEL_ID + ', [data-sml-model-card]')) continue; var hit = performerForLink(a, a.getAttribute('href') || a.href || ''); var cur = a.getAttribute('data-sml-model'); if (cur && (!hit || cur !== String(hit.id))) unmarkModelLink(a); if (!hit || a.getAttribute('data-sml-model') || !(a.innerText || '').trim()) continue; a.setAttribute('data-sml-model', String(hit.id)); a.setAttribute('data-sml-prev-title', a.title || ''); a.title = 'In Stash: ' + hit.name + ' (Stash id ' + hit.id + ')'; a.style.color = '#22c55e'; a.style.fontWeight = '700'; var chk = document.createElement('span'); chk.setAttribute(MODEL_LINK_CHECK, '1'); chk.textContent = '\u2713 '; chk.style.cssText = 'color:#22c55e;font-weight:800;'; a.insertBefore(chk, a.firstChild); } }
+  function markModelLinks() { if (!performerMapCache) return; var links = document.querySelectorAll(site.modelLinkSel); for (var i = 0; i < links.length; i++) { var a = links[i]; if (a.closest('#' + PANEL_ID + ', [data-sml-model-card]')) continue; var hit = performerForLink(a, a.getAttribute('href') || a.href || ''); var cur = a.getAttribute('data-sml-model'); if (cur && (!hit || cur !== String(hit.id))) unmarkModelLink(a); if (!hit || a.getAttribute('data-sml-model') || !(a.innerText || '').trim()) continue; a.setAttribute('data-sml-model', String(hit.id)); a.setAttribute('data-sml-prev-title', a.title || ''); a.title = 'In Stash: ' + hit.name + ' (Stash id ' + hit.id + ')'; a.style.color = '#22c55e'; a.style.fontWeight = '700'; } }
   function runListing(force) { if (!force && location.pathname === lastPath && performerMapCache) { try { markModelCards(performerMapCache); } catch (e) {} return; } lastPath = location.pathname; removePanel(); resetHeading(); performerFound = false; fetchPerformerMap().then(function (map) { markModelCards(map); }).catch(function () {}); }
   function findAnchor() { return site.anchorSel ? (q(site.anchorSel) || q(site.headingFallbackSel)) : null; }
   function removePanel() { var old = document.getElementById(PANEL_ID); if (old) old.remove(); }

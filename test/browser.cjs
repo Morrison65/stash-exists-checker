@@ -191,7 +191,10 @@ async function connect(url) {
     assert.match(text, /This page URL is NOT saved/);
     assert.match(text, /Videos on this page in Stash: 2\/3/);
     assert.equal(await ev('document.querySelectorAll(".stash-model-link-video-badge").length'), 2);
-    assert.equal(await ev('!!document.getElementById("stash-model-link-heading-badge")'), true);
+    assert.equal(await ev('!!document.querySelector("[data-sml-heading]")'), true);
+    // Marks on the site's own name and title elements are colour only: their text stays the site's text.
+    assert.equal(await ev('document.querySelector("[data-sml-heading]").textContent'), 'Jane Doe');
+    assert.equal(await ev('[...document.querySelectorAll("[data-sml-video-green]")].some(e=>/[\\u2611\\u2713]/.test(e.textContent))'), false);
     assert.deepEqual(await ev('__log.filter(x=>x.startsWith("scenes:"))'), ['scenes:app.reptyle.com:1']);
     // Both bulk lists are stored for the next pages and sites.
     assert.ok(await ev('__log.includes("perfs:1")'));
@@ -286,13 +289,13 @@ async function connect(url) {
     assert.ok(await ev('__sent.some(e => e.event === "started" && e.data.site === "adulttime")'));
     // The video page badge is Reptyle-only until a site's video page is picked in the setup guide.
     assert.equal(await ev('!!document.getElementById("stash-exists-badge")'), false);
-    assert.equal(await ev('!!document.getElementById("stash-model-link-heading-badge")'), false);
+    assert.equal(await ev('!!document.querySelector("[data-sml-heading]")'), false);
     assert.deepEqual(await ev('__log.filter(x=>x.startsWith("scenes:/en"))'), ['scenes:/en/video/:1']);
     await wait(panel + '.includes("Videos on this page in Stash: 2/3")');
     assert.equal(await ev('document.querySelectorAll(".stash-model-link-video-badge").length'), 2);
     assert.equal(await ev('[...document.querySelectorAll(".stash-model-link-video-badge")].every(b=>b.parentElement.classList.contains("ListingGrid-ListingGridItem"))'), true);
     assert.deepEqual(await ev('[...document.querySelectorAll(".stash-model-link-video-badge")].map(b=>b.href.split("/").pop()).sort()'), ['60', '61']);
-    assert.deepEqual(await ev('[...document.querySelectorAll("[data-sml-video-green]")].map(e=>e.tagName+":"+e.textContent.replace(/^\\u2713 /,""))').then(x => x.sort()), ['H2:Other Name Here', 'H2:Title Match AT']);
+    assert.deepEqual(await ev('[...document.querySelectorAll("[data-sml-video-green]")].map(e=>e.tagName+":"+e.textContent)').then(x => x.sort()), ['H2:Other Name Here', 'H2:Title Match AT']);
     assert.equal(await ev('[...document.querySelectorAll(".SceneThumb-WithMenu-ChannelName-Link")].some(a=>a.hasAttribute("data-sml-video-green"))'), false);
     // Card tags on Adult Time: the card Stash holds by neither id nor title gets one tag, on the grid item (the card
     // selector also matches the image link, which must not get it), after a title and a file-name lookup.
@@ -369,7 +372,8 @@ async function connect(url) {
     // One regex list for the whole Aylo network; the Brazzers scene is found under its BangBros URL (same release id).
     assert.ok(await ev('__log.some(x => x.startsWith("scenes:(?i)^https?://") && x.includes("bangbros") && x.endsWith(":1"))'));
     assert.equal(await ev('__log.filter(x => x.startsWith("scenes:")).length'), 1);
-    assert.equal(await ev('!!document.getElementById("stash-model-link-heading-badge")'), true);
+    assert.equal(await ev('!!document.querySelector("[data-sml-heading]")'), true);
+    assert.equal(await ev('document.querySelector("[data-sml-heading]").textContent'), 'Kenzie Reeves');
     assert.equal(await ev(badges + '.length'), 2);
     assert.equal(await ev('[...' + badges + '].every(b=>b.parentElement.classList.contains("e1vusg2z1"))'), true);
     assert.deepEqual(await ev('[...' + badges + '].map(b=>b.href.split("/").pop()).sort()'), ['61', '70']);
@@ -379,7 +383,7 @@ async function connect(url) {
     await go('/scenes?addon=162%2C5971%2C5951&models=2717', 'site-ma.brazzers.com');
     await wait(panel + '.includes("Videos on this page in Stash: 2/3")');
     assert.match(await ev(panel), /Found in Stash: Kenzie Reeves \(id 217\)/);
-    assert.equal(await ev('!!document.getElementById("stash-model-link-heading-badge")'), false);
+    assert.equal(await ev('!!document.querySelector("[data-sml-heading]")'), false);
 
     // Unknown id, not in Stash by URL: the name comes from the late-loading cards and the panel is redrawn.
     await go('/scenes?models=65308', 'site-ma.brazzers.com');
@@ -398,7 +402,7 @@ async function connect(url) {
     assert.equal(await ev('!!document.getElementById("stash-model-link-panel")'), false);
     assert.equal(await ev('document.querySelector(".stash-model-link-video-badge").getAttribute("data-sml-key")'), '70');
     await wait('document.querySelectorAll("a[data-sml-model]").length===3');
-    assert.equal(await ev('[...document.querySelectorAll("a[data-sml-model]")].every(a=>a.getAttribute("data-sml-model")==="217" && a.textContent.startsWith("\\u2713 "))'), true);
+    assert.equal(await ev('[...document.querySelectorAll("a[data-sml-model]")].every(a=>a.getAttribute("data-sml-model")==="217" && !a.textContent.includes("\\u2713") && !a.querySelector("span[data-sml-model-check]"))'), true);
     // Card tags on Brazzers (title from the scene link): the cards Stash holds by neither id, title nor file name.
     const bzCards = '[...document.querySelectorAll(".e1vusg2z1")].map(c=>c.querySelector(".stash-model-link-video-badge") ? "badge" : c.querySelector(".stash-exists-tag")?.getAttribute("data-stash-via") || "")';
     await wait(bzCards + '.join("|")==="badge|none|none"');
@@ -490,8 +494,8 @@ async function connect(url) {
     await wait(panel + '.includes("Found in Stash: Jane Doe (id 7)")');
     assert.ok(await ev('__log.includes("byurl:bsky.app/profile/jane.example.social")'));
     assert.deepEqual(await ev('__log.filter(x => x.startsWith("scenes:") || x.startsWith("lookup:"))'), []);
-    await wait('!!document.getElementById("stash-model-link-heading-badge")');
-    assert.equal(await ev('document.getElementById("stash-model-link-heading-badge").closest("[data-testid=profileScreen]").style.display'), '');
+    await wait('!!document.querySelector("[data-sml-heading]")');
+    assert.equal(await ev('document.querySelector("[data-sml-heading]").closest("[data-testid=profileScreen]").style.display'), '');
     await wait('document.querySelectorAll("a[data-sml-model=\\"7\\"]").length===1');
     assert.equal(await ev('document.querySelector("a[data-sml-model]").getAttribute("href")'), '/profile/jane.example.social');
     assert.equal(await ev('!!document.querySelector("a[href*=\\"/post/\\"][data-sml-model]")'), false);
@@ -514,8 +518,8 @@ async function connect(url) {
     await wait(panel + '===""');
     await ev(`(() => { document.querySelectorAll("[data-testid=profileScreen]").forEach(s => s.style.display = "none"); const d = document.createElement("div"); d.innerHTML = ${JSON.stringify(bsScreen('nia.example.social', 'Nia Nacci', false))}; document.getElementById("root").append(d.firstChild); document.title = "(2) Nia Nacci (@nia.example.social) — Bluesky"; })()`);
     await wait(panel + '.includes("Found in Stash: Nia Nacci (id 300)")');
-    await wait('document.getElementById("stash-model-link-heading-badge")?.parentElement.textContent.includes("Nia Nacci")');
-    assert.equal(await ev('document.getElementById("stash-model-link-heading-badge").closest("[data-testid=profileScreen]").style.display'), '');
+    await wait('document.querySelector("[data-sml-heading]")?.textContent.includes("Nia Nacci")');
+    assert.equal(await ev('document.querySelector("[data-sml-heading]").closest("[data-testid=profileScreen]").style.display'), '');
     // While the title still names the previous profile, no panel is drawn (the name would be someone else's).
     await go('/profile/other.example.social', 'bsky.app');
     await pause(1500);
@@ -632,8 +636,9 @@ async function connect(url) {
     assert.match(await ev(panel), /Found in Stash: Jane Doe \(id 7\)/);
     assert.equal(await ev('!!' + setup), false, 'the guide stays closed after saving');
     assert.deepEqual(await ev('Object.keys(__menu)'), ['Stash: edit the setup of this site']);
-    assert.equal(await ev('!!document.getElementById("stash-model-link-heading-badge")'), true);
-    assert.equal(await ev('document.getElementById("stash-model-link-heading-badge").parentElement.className'), 'ProfileName');
+    assert.equal(await ev('!!document.querySelector("[data-sml-heading]")'), true);
+    assert.equal(await ev('document.querySelector("[data-sml-heading]").className'), 'ProfileName');
+    assert.equal(await ev('document.querySelector("[data-sml-heading]").textContent'), 'Jane Doe');
     const nsCards = '[...document.querySelectorAll(".tile")].map(c=>c.querySelector(".stash-model-link-video-badge") ? "badge" : c.querySelector(".stash-exists-tag")?.getAttribute("data-stash-via") || "")';
     await wait(nsCards + '.join("|")==="badge|badge|none"');
     // Performer links inside the video cards are marked (green with a check), never with a performer badge on the card.

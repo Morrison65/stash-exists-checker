@@ -158,7 +158,7 @@ test('a slug deeper below the prefix (/video/<category>/<slug>) is keyed where i
     assert.match(validProfile({ host: 'a.example', card: { linkPrefix: '/v/', key: 'slug', slugAt: 1.5 } }), /slugAt/);
 });
 test('members areas of the Nuxt platform: members links, tour URLs and older /girls/ performer URLs share one key', () => {
-    for (const [id, host] of [['holed', 'holed.com'], ['exotic4k', 'exotic4k.com'], ['passionhd', 'passion-hd.com'], ['povd', 'povd.com']]) {
+    for (const [id, host] of [['holed', 'holed.com'], ['exotic4k', 'exotic4k.com'], ['passionhd', 'passion-hd.com'], ['povd', 'povd.com'], ['tiny4k', 'tiny4k.com'], ['lubed', 'lubed.com']]) {
         const s = siteFor(host);
         assert.equal(s.id, id);
         assert.equal(s.cardTags, true);
@@ -262,6 +262,40 @@ test('every URL shape Stash holds for the Nuxt members areas keys like the membe
     assert.equal(s.sceneKey('https://holed.com/video/some-scene'), null);
     assert.equal(s.sceneKey('https://povd.com/models/jane-doe'), null, 'a performer URL is no scene');
     assert.equal(s.modelKey('https://povd.com/video/some-scene'), null, 'a scene URL is no performer');
+});
+test('Tiny4K and Lubed: every URL shape Stash holds keys like the members links; their 4.6.0 profiles are ignored', () => {
+    for (const host of ['tiny4k.com', 'lubed.com']) {
+        const s = siteFor(host);
+        assert.equal(s.profileSince, '4.7.0');
+        assert.equal(s.sceneKey('https://' + host + '/video/some-scene'), 'some-scene');
+        for (const p of ['/girls/jane-doe', '/models/jane-doe', '/members/models/jane-doe']) assert.equal(s.modelKey('https://' + host + p), 'jane-doe', host + p);
+        // Tiny4K slugs may end in a number ("dillion-harper--2"): the whole slug is the key.
+        assert.equal(s.modelKey('https://' + host + '/girls/jane-doe--2'), 'jane-doe--2');
+        // The hand-made profiles (4.6.0) used p.font-bold.text-xl and div.gap-1.flex-col; the built-in selectors win.
+        const old = { v: 1, host, script: '4.6.0', model: [{ path: '^/members/models/[^/]+(?:/|$)', nameSel: 'p.font-bold.text-xl', linkPrefix: '/members/models/', key: 'slug' }] };
+        assert.equal(siteFor(host, { [host]: old }), s);
+        assert.equal(siteFor(host, { [host]: Object.assign({}, old, { script: '4.7.0' }) }).headingSel, 'p.font-bold.text-xl');
+    }
+    assert.equal(siteFor('tiny4k.com').sceneKey('https://lubed.com/video/some-scene'), null, 'another site of the network is not this scene');
+});
+test('Mom Lover: numeric ids on the tour and members hosts, model lists by sort, its 4.6.0 profile is ignored', () => {
+    const s = siteFor('members.momlover.com');
+    assert.equal(s.id, 'momlover');
+    assert.equal(s.cardTags, true);
+    // Shapes in the local library: tour scenes, members performer URLs with and without slug, a few tour performer URLs.
+    for (const u of ['https://momlover.com/video/watch/211934/some-title-s11e5', '/video/watch/211934/some-title-s11e5', 'https://members.momlover.com/video/watch/211934']) assert.equal(s.sceneKey(u), '211934', u);
+    for (const u of ['https://members.momlover.com/model/profile/15369/jane-doe', 'https://members.momlover.com/model/profile/15369', 'https://momlover.com/model/profile/15369/jane-doe', '/model/profile/15369']) assert.equal(s.modelKey(u), '15369', u);
+    assert.equal(s.modelKey('https://other-site.example/model/profile/15369/jane-doe'), null);
+    assert.equal(s.sceneKey('/model/profile/15369/jane-doe'), null, 'a performer URL is no scene');
+    assert.equal(s.modelKey('/video/watch/211934/x'), null, 'a scene URL is no performer');
+    assert.ok(s.performerUrlRe.test('https://members.momlover.com/model/profile/15369'));
+    assert.deepEqual(s.performerUrlParts('15369'), ['momlover.com/model/profile/15369']);
+    assert.equal(s.modelUrl('https://members.momlover.com', '15369', '/model/profile/15369/jane-doe/'), 'https://members.momlover.com/model/profile/15369/jane-doe');
+    for (const p of ['/model/profile/15369', '/model/profile/15369/jane-doe']) { assert.ok(s.detail.test(p), p); assert.ok(!s.listing.test(p), p); }
+    for (const p of ['/model/toprated/16', '/model/first-update', '/model/toprated']) { assert.ok(s.listing.test(p), p); assert.ok(!s.detail.test(p), p); }
+    assert.ok(s.scenePage.test('/video/watch/177644/some-title-s3e4'));
+    const old = { v: 1, host: 'members.momlover.com', script: '4.6.0', model: [{ path: '^/model/profile/\\d+(?:/|$)', nameSel: 'h2', linkPrefix: '/model/profile/', key: 'id' }] };
+    assert.equal(siteFor('members.momlover.com', { 'members.momlover.com': old }), s);
 });
 test('every URL shape Stash holds for Primal Fetish Network; the two it cannot key are known', () => {
     const s = siteFor('primalfetishnetwork.com');
@@ -398,8 +432,8 @@ test('the video badge needs a known video page; card tags run on every built-in 
     assert.equal(r.sceneTitleSel, 'h1');
     assert.equal(r.cardTags, true);
     // (every video page needs a title element or a title from the URL; checked below)
-    assert.deepEqual(SITES.filter(s => s.scenePage).map(s => s.id), ['reptyle', 'adulttime', 'dfxtra', 'aylo', 'holed', 'exotic4k', 'passionhd', 'povd', 'primalfetish', 'eporner']);
-    assert.deepEqual(SITES.filter(s => s.sceneTitleSel).map(s => s.id), ['reptyle', 'holed', 'exotic4k', 'passionhd', 'povd', 'primalfetish', 'eporner'], 'elsewhere the title comes from the URL until one is picked');
+    assert.deepEqual(SITES.filter(s => s.scenePage).map(s => s.id), ['reptyle', 'adulttime', 'dfxtra', 'aylo', 'holed', 'exotic4k', 'passionhd', 'povd', 'tiny4k', 'lubed', 'primalfetish', 'eporner', 'momlover']);
+    assert.deepEqual(SITES.filter(s => s.sceneTitleSel).map(s => s.id), ['reptyle', 'holed', 'exotic4k', 'passionhd', 'povd', 'tiny4k', 'lubed', 'primalfetish', 'eporner', 'momlover'], 'elsewhere the title comes from the URL until one is picked');
     for (const s of SITES) if (s.scenePage && !s.sceneTitleSel) assert.equal(typeof s.sceneTitleFromUrl, 'function', s.id + ' needs a title source');
     const at = siteFor('members.adulttime.com');
     assert.ok(at.scenePage.test('/en/video/mommysboy/Be-Polite-To-Our-Guest-Young-Man/209586'));

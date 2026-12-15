@@ -31,7 +31,9 @@ window.GM_setClipboard = function (text) { window.__clip = text; };
 const SCENES = [
   { id: '50', title: 'Hit By Url', urls: ['https://app.reptyle.com/movies/100?r=x'] }, { id: '51', title: 'Hit By Title', urls: [] },
   { id: '52', title: 'Different Stash Title', urls: [], files: [{ basename: 'Unknown Card Video Title (2024).mp4' }] },
-  { id: '90', title: 'NS Title', urls: ['https://tour.newsite.example/video/80001/ns-title'] }
+  { id: '90', title: 'NS Title', urls: ['https://tour.newsite.example/video/80001/ns-title'] },
+  // Mom Lover: Stash holds the tour URL, the members area links /video/watch/<id>/<slug> on its own host.
+  { id: '83', title: 'ML Stash Title', urls: ['https://momlover.com/video/watch/211934/ml-title-s1e1'] }
 ];
 const PERFS = [
   { id: '7', name: 'Jane Doe', alias_list: [], urls: [] },
@@ -62,7 +64,7 @@ window.GM_xmlhttpRequest = function (o) {
   else if (/performer_filter:\\{url/.test(q)) { __log.push('byurl:' + v.u); const ps = PERFS.filter(p => p.urls.some(u => u.includes(v.u))); data = { findPerformers: { performers: JSON.parse(JSON.stringify(ps)) } }; }
   else if (/findPerformers\\(filter:\\{q:/.test(q)) { const n = v.q.toLowerCase(); const ps = PERFS.filter(p => [p.name].concat(p.alias_list).some(x => x.toLowerCase().includes(n))); data = { findPerformers: { count: ps.length, performers: JSON.parse(JSON.stringify(ps)) } }; }
   else if (/findPerformers/.test(q)) { __log.push('perfs:' + v.p); data = { findPerformers: { count: PERFS.length, performers: JSON.parse(JSON.stringify(PERFS)) } }; }
-  else if (/url:\\{value:\\$h/.test(q)) { __log.push('scenes:' + v.h + ':' + v.p); data = { findScenes: { scenes: v.h === 'holed.com/' ? [{ id: '80', title: 'Stash Title Differs', urls: ['https://holed.com/video/some-scene'] }] : v.h === 'eporner.com/video-' ? [{ id: '82', title: 'Ep Title - Jane Doe', urls: ['https://www.eporner.com/video-AbC12dEfGhI/ep-title/'] }] : v.h === 'primalfetishnetwork.com/' ? [{ id: '81', title: 'Old Primal Title', urls: ['https://primalfetishnetwork.com/updates/Some-Primal-Scene.html'] }] : v.h === 'newsite.example' ? SCENES.filter(s => s.urls.some(u => u.includes(v.h))) : v.m === 'MATCHES_REGEX' && /bangbros/.test(v.h) ? [{ id: '70', title: 'BZ Cross', urls: ['https://bangbros.com/video/9001/bz-cross'] }] : v.h === '/en/video/' ? [{ id: '60', title: 'Cross Site', urls: ['https://www.evilangel.com/en/video/evilangel/Cross-Site/209586'] }] : [{ id: '50', title: 'Hit By Url', urls: ['https://app.reptyle.com/movies/100?r=x'] }] } }; }
+  else if (/url:\\{value:\\$h/.test(q)) { __log.push('scenes:' + v.h + ':' + v.p); data = { findScenes: { scenes: v.h === 'holed.com/' ? [{ id: '80', title: 'Stash Title Differs', urls: ['https://holed.com/video/some-scene'] }] : v.h === 'eporner.com/video-' ? [{ id: '82', title: 'Ep Title - Jane Doe', urls: ['https://www.eporner.com/video-AbC12dEfGhI/ep-title/'] }] : v.h === 'primalfetishnetwork.com/' ? [{ id: '81', title: 'Old Primal Title', urls: ['https://primalfetishnetwork.com/updates/Some-Primal-Scene.html'] }] : v.h === 'newsite.example' || v.h === 'momlover.com/video/watch/' ? SCENES.filter(s => s.urls.some(u => u.includes(v.h))) : v.m === 'MATCHES_REGEX' && /bangbros/.test(v.h) ? [{ id: '70', title: 'BZ Cross', urls: ['https://bangbros.com/video/9001/bz-cross'] }] : v.h === '/en/video/' ? [{ id: '60', title: 'Cross Site', urls: ['https://www.evilangel.com/en/video/evilangel/Cross-Site/209586'] }] : [{ id: '50', title: 'Hit By Url', urls: ['https://app.reptyle.com/movies/100?r=x'] }] } }; }
   else if (/performers:\\{value:\\[217\\]/.test(q)) data = { findScenes: { count: 1, scenes: [{ id: '61', title: 'Title Match AT', urls: [] }] } };
   else if (/performers:\\{value/.test(q)) data = { findScenes: { count: 1, scenes: [{ id: '51', title: 'Hit By Title', urls: [] }] } };
   else if (/scene_filter:\\$sf/.test(q) && v.sf.title) { __log.push('lookup:t:' + v.sf.title.value); const ss = SCENES.filter(s => s.title.toLowerCase() === v.sf.title.value.toLowerCase()); data = { findScenes: { count: ss.length, scenes: ss } }; }
@@ -125,6 +127,14 @@ function epPage(p) {
     : `<div class="psbio ps1"><h1>Jane Doe</h1></div><div id="toptopbel"><h2>Jane Doe Porn Videos</h2></div><a href="/pornstar/jane-doe/recent/">Recent</a>${grid}`;
   return `<!doctype html><html><head><title>EPORNER</title></head><body><div id="content"><main>${body}</main></div><script>${stub()}</script><script>${source}</script></body></html>`;
 }
+// Mom Lover members area: Bootstrap grid items with span.title links, a.model performer links (one without slug),
+// the model name in .model-profile-desc h2 and the video title in .content-pane-title h2 (markup from the onboarding log).
+const mlCard = (id, slug, t) => `<div class="content-grid-item col-12 col-sm-6 col-lg-4"><div class="item-inner"><a href="/video/watch/${id}/${slug}"><img></a><div class="item-info"><span class="title"><a href="/video/watch/${id}/${slug}">${t}</a></span><a class="model" href="/model/profile/15369/jane-doe">Jane Doe</a><a class="model" href="/model/profile/99">Nobody Here</a></div></div></div>`;
+function mlPage(p) {
+  const grid = `<div class="content-grid Videoset row">${mlCard(211934, 'ml-title-s1e1', 'ML Title S1E1')}${mlCard(299999, 'nothing-ml-here', 'Nothing ML Here')}</div>`;
+  const body = p.startsWith('/video/watch/') ? `<div class="content-pane-title"><h2>ML Title S1E1</h2></div>${grid}` : `<div class="model-profile"><div class="model-profile-desc"><h2>Jane Doe</h2><p>About</p></div></div>${grid}`;
+  return `<!doctype html><html><head><title>Mom Lover</title></head><body><header><h2>Mom Lover</h2></header><main>${body}</main><script>${stub()}</script><script>${source}</script></body></html>`;
+}
 // A site the script does not know: two h1s (logo and performer name), cards whose title sits beside the links, and a
 // click handler that must never see a pick.
 const NS = 'members.newsite.example';
@@ -142,6 +152,7 @@ function page(p, host, search) {
   if (host === 'primalfetishnetwork.com') return pfPage(p);
   if (host === 'bsky.app') return bsPage(p);
   if (host === 'www.eporner.com') return epPage(p);
+  if (host === 'members.momlover.com') return mlPage(p);
   let body;
   if (p === '/models') body = `<h1>Models</h1>${model(1, 'Jane Doe')}${model(2, 'Alias Girl')}${model(3, 'Nobody Here')}`;
   else if (p === '/models/2') body = `<div class="model-name-container"><h2>Alias Girl</h2></div>`;
@@ -167,7 +178,7 @@ async function connect(url) {
     pg = await connect(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
     pg.on('Fetch.requestPaused', async ev => {
       const u = new URL(ev.request.url);
-      if (!['app.reptyle.com', 'members.adulttime.com', 'site-ma.brazzers.com', 'holed.com', 'primalfetishnetwork.com', 'bsky.app', 'www.eporner.com', NS].includes(u.hostname) || /\.(png|ico)$/.test(u.pathname)) return pg.send('Fetch.failRequest', { requestId: ev.requestId, errorReason: 'BlockedByClient' });
+      if (!['app.reptyle.com', 'members.adulttime.com', 'site-ma.brazzers.com', 'holed.com', 'primalfetishnetwork.com', 'bsky.app', 'www.eporner.com', 'members.momlover.com', NS].includes(u.hostname) || /\.(png|ico)$/.test(u.pathname)) return pg.send('Fetch.failRequest', { requestId: ev.requestId, errorReason: 'BlockedByClient' });
       pg.send('Fetch.fulfillRequest', { requestId: ev.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }], body: Buffer.from(page(u.pathname, u.hostname, u.search)).toString('base64') });
     });
     await pg.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
@@ -543,6 +554,27 @@ async function connect(url) {
     assert.equal(await ev('document.getElementById("stash-exists-badge").dataset.title'), 'Ep Title - Jane Doe');
     assert.equal(await ev('document.getElementById("stash-exists-badge").previousElementSibling.tagName'), 'H1');
     await wait('!!document.querySelector("a[href=\\"/pornstar/jane-doe/\\"][data-sml-model=\\"7\\"]")');
+    delete gmStore['profiles:v1'];
+
+    // Mom Lover: the hand-made profile (4.6.0) is ignored; the performer is found, the heading keeps its text, the card with
+    // the tour URL in Stash gets the badge by id, the performer links are marked by colour only.
+    gmStore['profiles:v1'] = { 'members.momlover.com': { v: 1, host: 'members.momlover.com', script: '4.6.0', model: [{ path: '^/model/profile/\\d+(?:/|$)', nameSel: 'header h2', linkPrefix: '/model/profile/', key: 'id' }] } };
+    await go('/model/profile/15369/jane-doe', 'members.momlover.com');
+    await wait(panel + '.includes("Videos on this page in Stash")');
+    assert.match(await ev(panel), /Found in Stash: Jane Doe \(id 7\)/);
+    assert.ok(await ev('__log.includes("byurl:momlover.com/model/profile/15369")'));
+    assert.equal(await ev('document.querySelector("[data-sml-heading]")?.textContent'), 'Jane Doe');
+    assert.equal(await ev('!!document.querySelector("header h2[data-sml-heading]")'), false, 'the site logo is no heading');
+    const mlCards = '[...document.querySelectorAll(".content-grid-item")].map(c=>c.querySelector(".stash-model-link-video-badge") ? "badge" : c.querySelector(".stash-exists-tag")?.getAttribute("data-stash-via") || "")';
+    await wait(mlCards + '.join("|")==="badge|none"');
+    assert.equal(await ev('document.querySelector(".stash-model-link-video-badge").getAttribute("data-sml-key")'), '83');
+    assert.equal(await ev('[...document.querySelectorAll("span.title a")].map(a=>a.textContent).join("|")'), 'ML Title S1E1|Nothing ML Here');
+    await wait('!!document.querySelector("a.model[href=\\"/model/profile/15369/jane-doe\\"][data-sml-model=\\"7\\"]")');
+    assert.equal(await ev('[...document.querySelectorAll("a.model")].map(a=>a.textContent).join("|")'), 'Jane Doe|Nobody Here|Jane Doe|Nobody Here');
+    // Video page: the title comes from .content-pane-title h2, Stash has it by the tour URL.
+    await go('/video/watch/211934/ml-title-s1e1', 'members.momlover.com');
+    await wait(badgeText + '.startsWith("In Stash #83")');
+    assert.equal(await ev('document.getElementById("stash-exists-badge").dataset.title'), 'ML Title S1E1');
     delete gmStore['profiles:v1'];
 
     // Unknown site: the script runs but stays inert (no Stash request, no log entry, nothing drawn) and only offers the

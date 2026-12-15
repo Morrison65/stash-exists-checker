@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Stash Exists Checker - Reptyle
 // @namespace    local.stash-exists-checker
-// @version      4.6.1
+// @version      4.7.0
 // @description  Shows what is already in local Stash (localhost:9999): a badge on video pages and cards, the Stash performer match with an add-URL button and Stash link on model pages, and in-Stash marks on models and videos. Built in: Reptyle, the Gamma members sites Adult Time and DFXtra, the Aylo network (Brazzers, BangBros, Reality Kings, ...), the Holed / Exotic4K / Passion HD / POVD members areas, Primal Fetish Network, Eporner and Bluesky (performers only); any other site can be set up from the Tampermonkey menu by picking the performer name and video titles on its pages.
 // @match        *://*/*
 // @updateURL    https://raw.githubusercontent.com/Morrison65/stash-exists-checker/master/stash-exists-checker.user.js
@@ -21,7 +21,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '4.6.1';
+  const VERSION = '4.7.0';
   // One adapter per site or network: everything page-specific lives here, the core below is generic. Sites set up with the
   // picker are stored as JSON profiles and turned into the same adapter shape by profileSite (see "Site profiles" below).
   // hosts: page hosts the adapter runs on. detail/listing: model page paths.
@@ -103,7 +103,7 @@
     scenePage: /^\/scene\/\d+/,
     sceneTitleFromUrl: ayloTitleFromUrl,
     cardTags: true
-  }, membersNuxtSite('holed', 'holed.com'), membersNuxtSite('exotic4k', 'exotic4k.com'), membersNuxtSite('passionhd', 'passion-hd.com'), membersNuxtSite('povd', 'povd.com'), {
+  }, membersNuxtSite('holed', 'holed.com'), membersNuxtSite('exotic4k', 'exotic4k.com'), membersNuxtSite('passionhd', 'passion-hd.com'), membersNuxtSite('povd', 'povd.com'), membersNuxtSite('tiny4k', 'tiny4k.com', '4.7.0'), membersNuxtSite('lubed', 'lubed.com', '4.7.0'), {
     // Primal Fetish Network (onboarded with the guide in 4.1.0). Links are /video/<slug>-<id>.html and
     // /models/<slug>-<id>.html; Stash also holds older /updates/<Title-Slug>.html URLs, whose slug is the newer one without
     // its id, so a scene's key is its slug without the trailing id. Classes are BEM names.
@@ -191,7 +191,46 @@
     sceneTitleFromUrl: function (href) { var m = String(href || '').match(/\/video-[A-Za-z0-9]+\/([^/?#]+)/); return m ? slugWords(m[1]) : ''; },
     cardTags: true,
     profileSince: '4.6.0'
+  }, {
+    // Mom Lover members area (onboarded with the guide in 4.6.0). Videos are /video/watch/<id>/<slug>, models
+    // /model/profile/<id>[/<slug>]; Stash holds the tour scene URLs momlover.com/video/watch/<id>/<slug> and mostly the
+    // members profile URLs for performers, so the numeric id is the key on both hosts. Model lists are /model/<sort>[/<page>]
+    // (toprated, first-update, ...) with the name in a.title; cards are Bootstrap grid items, titles span.title links.
+    id: 'momlover',
+    hosts: ['members.momlover.com'],
+    detail: /^\/model\/profile\/\d+(?:\/|$)/,
+    listing: /^\/model\/(?!profile(?:\/|$))[^/]+(?:\/\d+)?\/?$/,
+    headingSel: '.model-profile-desc h2',
+    anchorSel: '',
+    headingFallbackSel: '.model-profile-desc h2',
+    videoCardSel: '.content-grid-item',
+    videoLinkSel: 'a[href*="/video/watch/"]',
+    videoTitleSel: 'span.title a',
+    modelLinkSel: 'a[href*="/model/profile/"]',
+    modelCardSel: '',
+    modelEntrySel: '',
+    modelNameSel: 'a.title',
+    sceneUrlParts: ['momlover.com/video/watch/'],
+    sceneKey: momloverId('video/watch'),
+    modelKey: momloverId('model/profile'),
+    modelUrl: sameDomainUrl,
+    performerUrlRe: /^https?:\/\/(?:[a-z0-9-]+\.)*momlover\.com\//i,
+    performerUrlParts: function (id) { return ['momlover.com/model/profile/' + id]; },
+    scenePage: /^\/video\/watch\/\d+(?:\/|$)/,
+    sceneTitleSel: '.content-pane-title h2',
+    cardTags: true,
+    profileSince: '4.7.0'
   }];
+  // Mom Lover ids: /<kind>/<id> on momlover.com or a subdomain (members., www.); other hosts give null.
+  function momloverId(kind) {
+    var re = new RegExp('^/' + kind + '/(\\d+)(?:/|$)', 'i');
+    return function (href) {
+      var u;
+      try { u = new URL(String(href || ''), 'https://members.momlover.com'); } catch (e) { return null; }
+      var m = /(?:^|\.)momlover\.com$/i.test(u.hostname) ? u.pathname.match(re) : null;
+      return m ? m[1] : null;
+    };
+  }
   // Eporner hosts: eporner.com and its language subdomains (www., fr., ...).
   function epornerUrl(href) { var u; try { u = new URL(String(href || ''), 'https://www.eporner.com'); } catch (e) { return null; } return /^(?:[a-z]{2,3}\.)?eporner\.com$/i.test(u.hostname) ? u : null; }
   function epornerVideoId(href) { var u = epornerUrl(href), m = u && u.pathname.match(/^\/video-([A-Za-z0-9]+)(?:\/|$)/); return m ? m[1] : null; }
@@ -232,12 +271,12 @@
   // Only /video/ slugs end in the id; an /updates/ title may end in a number of its own (Part-2).
   var primalVideoSlug = hostSlug('primalfetishnetwork.com', 'video'), primalUpdateSlug = hostSlug('primalfetishnetwork.com', 'updates');
   function primalSceneKey(href) { var s = primalVideoSlug(href); return s ? s.replace(/-\d+$/, '') || null : primalUpdateSlug(href); }
-  // Members areas of one platform (Nuxt; seen live: Holed, Exotic4K, Passion HD, POVD). Members links are
+  // Members areas of one platform (Nuxt; seen live: Holed, Exotic4K, Passion HD, POVD; Tiny4K and Lubed from 4.7.0). Members links are
   // /members/video/<slug> (tabs below it: /trailer, /pictures) and /members/models/<slug>; Stash holds the tour URLs
   // /video/<slug> and /models/<slug> of the same domain (older performer URLs /girls/<slug> now redirect to the tour home).
   // Classes are Tailwind utilities, so names come from the URL, the video page title from the heading link to the current
   // page (else from the URL), and cards from the card grid or by structure. Added performer URLs are the tour URLs.
-  function membersNuxtSite(id, domain) {
+  function membersNuxtSite(id, domain, since) {
     return {
       id: id,
       hosts: [domain],
@@ -264,7 +303,7 @@
       sceneTitleSel: 'h3 a[aria-current="page"]',
       sceneTitleFromUrl: function (href) { var m = String(href || '').match(/\/members\/video\/([^/?#]+)/i); return m ? slugWords(m[1]) : ''; },
       cardTags: true,
-      profileSince: '4.4.0'
+      profileSince: since || '4.4.0'
     };
   }
   // Gamma network members areas (Adult Time, DFXtra, ...): one adapter per members site, the same platform and DOM. A scene

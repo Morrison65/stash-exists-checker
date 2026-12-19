@@ -5,12 +5,12 @@
 // with a profile but no built-in adapter ("started" with site "profile:<host>"), or whose profile was saved or exported.
 // Fails when one is not built in (siteFor of the current source, no profiles). Hosts where the guide was only opened or
 // picked from are listed as notes. Without local logs (CI, a new machine) it passes with a note.
-//   node tools/onboarded-sites.cjs [logs dir]     (default: USERSCRIPT_LOGS, else ../logs/userscripts)
+//   node tools/onboarded-sites.cjs [logs dir]     (default: USERSCRIPT_LOGS, else ../../logs/userscripts)
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
-const dir = process.argv[2] || process.env.USERSCRIPT_LOGS || path.join(root, '..', 'logs', 'userscripts');
+const dir = process.argv[2] || process.env.USERSCRIPT_LOGS || path.join(root, '..', '..', 'logs', 'userscripts');
 const { siteFor } = require(path.join(root, 'stash-exists-checker.user.js'));
 
 if (!fs.existsSync(dir)) { console.log('Onboarded sites: no local logs at ' + dir + '; skipped.'); process.exit(0); }
